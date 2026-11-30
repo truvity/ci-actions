@@ -4,6 +4,13 @@ Every release of truvity/ci-actions, newest first. Pin the commit of a
 tag (`git rev-parse vX.Y.Z^{commit}`), never the tag object and never
 an untagged commit; `tagged-pins` refuses anything else.
 
+## Unreleased
+
+### Added
+
+- **`auto-release` cuts the version a person declares.** When the CHANGELOG's first `## ` heading names a version newer than the newest tag (`## v1.3.0`, or dated `## v1.3.0 — 2026-11-30`), `tag` cuts exactly that version on the default branch's tip, with no heading pull request. Until now it only cut `latest + 1 patch`: a push after a person's "chore: release v1.3.0" opened a heading PR for `v1.2.2` above the declared `## v1.3.0` and tagged the patch, so a minor or major had to be tagged by hand. `## Unreleased` on top, an older first heading, a pre-release and `changelog-heading: never` keep the old behaviour exactly. The version must carry the `tag-prefix`.
+- **`gate` releases a release PR at once.** A merged PR (or a direct push) titled `chore: release vX.Y.Z` (any scope) releases outside the weekly batch, as a fix does; a renovate PR never does.
+
 ## v4.0.1
 
 ### Fixed
