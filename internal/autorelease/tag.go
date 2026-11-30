@@ -26,6 +26,8 @@ type TagOptions struct {
 	WaitMinutes        string // WAIT_MINUTES, default 20
 	VersionBumpCommand string // VERSION_BUMP_COMMAND
 	PollSeconds        string // POLL_SECONDS, default 30
+	WaitForChecks      string // WAIT_FOR_CHECKS: "false" tags without waiting; anything else waits
+	RunID              string // GITHUB_RUN_ID: this run, whose own checks are not waited for
 	Summary            string // GITHUB_STEP_SUMMARY
 	Dir                string // the checkout; "" is the working directory
 
@@ -389,6 +391,15 @@ func Tag(ctx context.Context, o TagOptions) error {
 	if edit != "" {
 		target, err = t.headingPR(next, latest, edit, bump, target)
 		if err != nil {
+			return err
+		}
+	}
+
+	// The tag names a commit whose checks finished green: a release PR's
+	// merge (or a heading PR's) is tagged at once, often while the push's
+	// own CI is still running on it.
+	if strings.TrimSpace(o.WaitForChecks) != "false" {
+		if err := t.waitForChecks(target, next); err != nil {
 			return err
 		}
 	}

@@ -4,6 +4,12 @@ Every release of truvity/ci-actions, newest first. Pin the commit of a
 tag (`git rev-parse vX.Y.Z^{commit}`), never the tag object and never
 an untagged commit; `tagged-pins` refuses anything else.
 
+## Unreleased
+
+### Changed
+
+- **`auto-release` `tag` waits for green checks before it tags.** It reads every check run and commit status on the commit it is about to tag, leaves out its own workflow run, and waits (up to `changelog-wait-minutes`, polling) until all of them have finished. A failed, cancelled or timed-out check, a failed commit status, or checks still running at the deadline cut no tag: the step fails and names them, and a later run releases once a commit is green. Skipped and neutral pass. Until now a release PR's merge was tagged at once, often while its own CI was still running on master. The read needs `checks:read` and `statuses:read` on the step's `token`; a token without them gets a warning and the tag is cut at once, as before, so no caller's releases stop. **Upgrade:** give the token both reads for the wait to take effect (for the access-roster token, in ci-workflows and the issuer's grant); `wait-for-checks: false` turns the wait off.
+
 ## v4.1.0
 
 ### Added

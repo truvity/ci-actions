@@ -46,9 +46,13 @@ inputs:
     required: false
     default: CHANGELOG.md
   changelog-wait-minutes:
-    description: "How long to wait for the heading pull request to merge (`tag` only)."
+    description: "How long to wait for the heading pull request to merge, and then for the checks on the commit to be tagged (`tag` only)."
     required: false
     default: "20"
+  wait-for-checks:
+    description: "`true` waits until every check on the commit to be tagged has finished green, other than this run's own, and cuts no tag if one fails; `false` tags at once, as before v4.2.0 (`tag` only)."
+    required: false
+    default: "true"
   version-bump-command:
     description: "A command run in devbox in the heading commit (`tag` only). Empty means none."
     required: false
@@ -75,6 +79,7 @@ runs:
         HEADING_MODE: ${{ inputs.changelog-heading }}
         CHANGELOG: ${{ inputs.changelog-path }}
         WAIT_MINUTES: ${{ inputs.changelog-wait-minutes }}
+        WAIT_FOR_CHECKS: ${{ inputs.wait-for-checks }}
         VERSION_BUMP_COMMAND: ${{ inputs.version-bump-command }}
         ACTION_PATH: ${{ github.action_path }}
         ACTION_REPOSITORY: ${{ github.action_repository }}
