@@ -1,13 +1,23 @@
-# Cut the next patch tag when master has moved past the latest release.
+# Release ci-actions with its OWN auto-release action, pinned at its own
+# latest release: the same gate and tag steps every caller of
+# truvity/ci-workflows' shared auto-release.yaml runs, so this library
+# ships through the path it ships to everyone else (owner, 2026-11-30, D1 a).
 #
-# INLINED, deliberately, rather than calling truvity/ci-workflows'
-# shared auto-release.yaml like every other repository does. ci-workflows
-# pins these actions, so a pin from here back into ci-workflows made the
-# two libraries pin each other: neither could be released without first
-# releasing the other's pin bump. This is the access-roster half of that
-# workflow, standalone; the logic is the same and so is the behaviour a
-# caller sees. caller-parity reports this file as differing from its kit
-# for exactly that reason, and that difference is the point.
+# NOT the shared workflow: ci-workflows pins these actions, so calling it
+# from here would make the two libraries pin each other (neither could be
+# released without first releasing the other's pin bump). Pinning this
+# repository's own release has no loop: a release here is cut by the
+# previous release's binary, and renovate bumps the self-pin afterwards.
+# caller-parity reports this file as differing from its kit for that reason.
+#
+# What a release is:
+#   - a merge titled `chore: release vX.Y.Z` whose CHANGELOG.md has
+#     `## vX.Y.Z` on top: released at once, exactly that version;
+#   - a `fix:` or `security`-labelled merge: released at once, next patch;
+#   - anything else: Monday's batch cuts the next patch.
+# The tag is cut by truvity-ci-automation, unsigned until pki's bot key
+# exists. Since v4.2.0 the tag step waits for green checks when its token
+# can read them (truvity-ci-automation cannot yet: it warns and tags).
 #
 # Releases matter more here than in most repositories: ci-workflows pins
 # these actions by the COMMIT OF A TAG, so an action change that never
@@ -20,7 +30,8 @@
 # NO APP KEY HERE. The job exchanges its own GitHub identity token at the
 # access-roster issuer for an installation token of the catalogue App,
 # narrowed to this repository and to `contents: write` +
-# `pull_requests: read`.
+# `pull_requests: write` (the gate reads merged PRs; the tag step opens a
+# patch's heading PR when one is needed).
 name: Auto Release
 
 on:
@@ -29,9 +40,9 @@ on:
   schedule:
     - cron: "41 5 * * 1"
   workflow_dispatch:
-  # Security lane: a push whose merged PR carries renovate's `security`
-  # label releases immediately; every other push exits quietly and waits
-  # for the weekly schedule.
+  # A push releases at once when the gate says so (a release PR, a fix,
+  # a `security` label); every other push exits quietly and waits for the
+  # weekly schedule.
   push:
     branches: [master]
 
@@ -42,7 +53,7 @@ jobs:
   tag:
     if: vars.AUTO_RELEASE == 'true' && vars.ACCESS_ROSTER_ISSUER != ''
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     permissions:
       contents: read
       id-token: write # the token exchange
@@ -59,34 +70,23 @@ jobs:
           REPO: ${{ github.repository }}
         run: echo "name=${REPO#*/}" >> "$GITHUB_OUTPUT"
 
-      - uses: truvity/ci-actions/token-exchange@f9130c63db2899c18884c027a7eade20d0ab796a # v1.18.0
+      - uses: truvity/ci-actions/token-exchange@05e7090468307167ec79951a5c662f3ff76d8701 # v4.2.0
         id: token
         with:
           issuer: ${{ vars.ACCESS_ROSTER_ISSUER }}
           github-app: truvity-ci-automation
           repositories: ${{ steps.repo.outputs.name }}
-          permissions: contents:write,pull_requests:read
+          permissions: contents:write,pull_requests:write
 
-      - name: Release only security-labeled pushes
+      - name: Release security, fix and release-PR pushes
         id: gate
         if: github.event_name == 'push'
-        env:
-          GH_TOKEN: ${{ steps.token.outputs.github-token }}
-          REPO: ${{ github.repository }}
-          SHA: ${{ github.sha }}
-        run: |
-          set -euo pipefail
-          labels=$(gh api "repos/$REPO/commits/$SHA/pulls" \
-            --jq '[.[].labels[].name] | join(",")')
-          case ",$labels," in
-          *,security,*)
-            echo "security-labeled merge — releasing outside the weekly batch" >> "$GITHUB_STEP_SUMMARY"
-            ;;
-          *)
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-            echo "push without a security-labeled PR — Monday's batch carries it" >> "$GITHUB_STEP_SUMMARY"
-            ;;
-          esac
+        uses: truvity/ci-actions/auto-release@05e7090468307167ec79951a5c662f3ff76d8701 # v4.2.0
+        with:
+          step: gate
+          token: ${{ steps.token.outputs.github-token }}
+          repository: ${{ github.repository }}
+          sha: ${{ github.sha }}
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -96,24 +96,12 @@ jobs:
           fetch-depth: 0
           token: ${{ steps.token.outputs.github-token }}
 
-      - name: Cut the next patch tag if master moved
+      - name: Cut the declared version, or the next patch, if master moved
         if: steps.gate.outputs.skip != 'true'
-        env:
-          BOT: truvity-ci-automation
-        run: |
-          set -euo pipefail
-          LATEST=$(git tag --list "v*" --sort=-version:refname | head -1)
-          if [ -z "$LATEST" ]; then
-            echo "no v* releases yet — a human cuts the first one" >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          if [ "$(git rev-parse "$LATEST^{commit}")" = "$(git rev-parse HEAD)" ]; then
-            echo "master == $LATEST — nothing to release" >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          NEXT=$(echo "$LATEST" | awk -F. '{printf "%s.%s.%d", $1, $2, $3+1}')
-          git config user.name "${BOT}[bot]"
-          git config user.email "${BOT}[bot]@users.noreply.github.com"
-          git tag -a "$NEXT" -m "$NEXT — automatic release: master moved past $LATEST"
-          git push origin "$NEXT"
-          echo "released $NEXT" >> "$GITHUB_STEP_SUMMARY"
+        uses: truvity/ci-actions/auto-release@05e7090468307167ec79951a5c662f3ff76d8701 # v4.2.0
+        with:
+          step: tag
+          token: ${{ steps.token.outputs.github-token }}
+          repository: ${{ github.repository }}
+          bot: truvity-ci-automation
+          base: ${{ github.event.repository.default_branch }}
