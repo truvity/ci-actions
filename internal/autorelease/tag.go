@@ -115,8 +115,63 @@ func nextPatch(latest string) string {
 	return fmt.Sprintf("%s.%s.%d", f[0], f[1], awkNum(f[2])+1)
 }
 
+var semverCore = regexp.MustCompile(`^([0-9]+)\.([0-9]+)\.([0-9]+)$`)
+
+// semver is the X.Y.Z of a tag after its prefix; ok is false for anything
+// else (a pre-release, build metadata, another prefix).
+func semver(tag, prefix string) (v [3]int, ok bool) {
+	rest, found := strings.CutPrefix(tag, prefix)
+	if !found {
+		return v, false
+	}
+	m := semverCore.FindStringSubmatch(rest)
+	if m == nil {
+		return v, false
+	}
+	for i := range v {
+		v[i], _ = strconv.Atoi(m[i+1])
+	}
+	return v, true
+}
+
+// declaredVersion is the version the CHANGELOG's FIRST `## ` heading names
+// ("## v1.3.0", or "## v1.3.0 — 2026-11-30"), when it carries the tag
+// prefix and is newer than latest; otherwise "". Only the first heading
+// counts: an Unreleased section on top means nothing is declared.
+func declaredVersion(text, prefix, latest string) string {
+	cur, ok := semver(latest, prefix)
+	if !ok {
+		return ""
+	}
+	for _, l := range lines(text) {
+		if !strings.HasPrefix(l, "## ") {
+			continue
+		}
+		f := strings.Fields(l)
+		if len(f) < 2 {
+			return ""
+		}
+		v, ok := semver(f[1], prefix)
+		if !ok {
+			return ""
+		}
+		for i := range v {
+			if v[i] != cur[i] {
+				if v[i] > cur[i] {
+					return f[1]
+				}
+				return ""
+			}
+		}
+		return ""
+	}
+	return ""
+}
+
 // Tag cuts the next patch tag when the default branch moved past the newest
 // one, behind a CHANGELOG heading pull request when the release needs one.
+// When the CHANGELOG's first heading declares a newer version, Tag cuts that
+// version instead (declaredVersion).
 // A reported failure is ErrReported; a failed command wraps its own error.
 func Tag(ctx context.Context, o TagOptions) error {
 	if o.Exec == nil {
@@ -183,6 +238,7 @@ func Tag(ctx context.Context, o TagOptions) error {
 		return nil
 	}
 	next := nextPatch(latest)
+	declaredBy := ""
 	for _, kv := range [][2]string{{"user.name", o.Bot + "[bot]"}, {"user.email", o.Bot + "[bot]@users.noreply.github.com"}} {
 		if _, err := t.run("git", "config", kv[0], kv[1]); err != nil {
 			return fmt.Errorf("git config: %w", err)
@@ -201,6 +257,17 @@ func Tag(ctx context.Context, o TagOptions) error {
 	raw, rerr := os.ReadFile(path)
 	exists := rerr == nil
 	text := string(raw)
+
+	// A version a person declared: the CHANGELOG's first heading names a
+	// release newer than the newest tag (a "chore: release v1.3.0" PR wrote
+	// it). That version is cut as it stands, so a minor or a major is the
+	// bot's to tag too. "never" keeps the old behaviour exactly.
+	if mode != "never" && exists {
+		if d := declaredVersion(text, o.Prefix, latest); d != "" {
+			next, declaredBy = d, cl
+			t.summary(fmt.Sprintf("%s declares %s, newer than %s — cutting it", cl, d, latest))
+		}
+	}
 
 	if mode != "never" && exists {
 		// A release PR a person is preparing: do not race it.
@@ -327,6 +394,9 @@ func Tag(ctx context.Context, o TagOptions) error {
 	}
 
 	msg := fmt.Sprintf("%s — automatic release: master moved past %s (renovate automerge)", next, latest)
+	if declaredBy != "" {
+		msg = fmt.Sprintf("%s — release declared by the %s heading, after %s", next, declaredBy, latest)
+	}
 	if _, err := t.run("git", "tag", "-a", next, target, "-m", msg); err != nil {
 		return fmt.Errorf("git tag: %w", err)
 	}

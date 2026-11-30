@@ -28,6 +28,9 @@ var ErrReported = errors.New("auto-release: failed")
 var (
 	conv = regexp.MustCompile(`^[A-Za-z]+(\([^)]*\))?!?: `)
 	fix  = regexp.MustCompile(`^fix(\([^)]*\))?!?: `)
+	// rel is a release PR: a person names the version in the CHANGELOG
+	// heading ("chore: release v1.3.0"), and the tag step cuts exactly it.
+	rel  = regexp.MustCompile(`^chore(\([^)]*\))?: release v[0-9]+\.[0-9]+\.[0-9]+$`)
 	reno = regexp.MustCompile(`(?i)renovate`)
 )
 
@@ -83,8 +86,9 @@ func appendTo(path, line string) error {
 }
 
 // Gate decides release (nothing written to GITHUB_OUTPUT) or batch
-// (`skip=true`), and says why in the step summary. Security-labelled merges
-// and fixes release; everything else waits. An error means a gh call failed.
+// (`skip=true`), and says why in the step summary. Security-labelled merges,
+// release PRs ("chore: release vX.Y.Z") and fixes release; everything else
+// waits. An error means a gh call failed.
 func Gate(ctx context.Context, o GateOptions) error {
 	if o.Exec == nil {
 		o.Exec = runcmd.OS
@@ -124,6 +128,9 @@ func Gate(ctx context.Context, o GateOptions) error {
 			if p.User.renovate() || p.has("dependencies") {
 				continue
 			}
+			if rel.MatchString(p.Title) {
+				return release(fmt.Sprintf("release merge (#%d)", p.Number))
+			}
 			if fix.MatchString(p.Title) {
 				return release(fmt.Sprintf("fix merge (#%d)", p.Number))
 			} else if conv.MatchString(p.Title) {
@@ -156,6 +163,9 @@ func Gate(ctx context.Context, o GateOptions) error {
 			return fmt.Errorf("the head commit %s: %w", o.SHA, err)
 		}
 		subject, _, _ := strings.Cut(head.Commit.Message, "\n")
+		if rel.MatchString(subject) && !head.Author.renovate() {
+			return release("release commit pushed directly")
+		}
 		if fix.MatchString(subject) && !head.Author.renovate() {
 			return release("fix commit pushed directly")
 		}
