@@ -30,8 +30,11 @@
 # NO APP KEY HERE. The job exchanges its own GitHub identity token at the
 # access-roster issuer for an installation token of the catalogue App,
 # narrowed to this repository and to `contents: write` +
-# `pull_requests: write` (the gate reads merged PRs; the tag step opens a
-# patch's heading PR when one is needed).
+# `pull_requests: read`: what this repository's grant allows (kernel
+# cfg/access.yaml). That covers a declared release and a heading already
+# in place. A Monday patch that needs a heading PR needs
+# `pull_requests: write`, which waits for the grant to widen to the
+# estate's tagger set.
 name: Auto Release
 
 on:
@@ -76,7 +79,7 @@ jobs:
           issuer: ${{ vars.ACCESS_ROSTER_ISSUER }}
           github-app: truvity-ci-automation
           repositories: ${{ steps.repo.outputs.name }}
-          permissions: contents:write,pull_requests:write
+          permissions: contents:write,pull_requests:read
 
       - name: Release security, fix and release-PR pushes
         id: gate
