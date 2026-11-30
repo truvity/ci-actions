@@ -32,6 +32,13 @@ type rig struct {
 	log     bytes.Buffer
 	sum     string
 	env     map[string]string
+	// checks are the successive answers to the check-runs read (tab-separated
+	// suite, name, status, conclusion per line); the last repeats. None means
+	// one green check. status is the commit-status answer ("state\tcount").
+	checks     []string
+	reads      int
+	status     string
+	unreadable bool // the check-runs read fails, as with a token without checks:read
 }
 
 func git(t *testing.T, dir string, args ...string) string {
@@ -108,6 +115,25 @@ func (r *rig) exec(ctx context.Context, c runcmd.Cmd) error {
 			c.Stdout.Write([]byte(r.mergeAt + "\n"))
 		case strings.HasPrefix(a, "pr view"):
 			c.Stdout.Write([]byte(r.state + "\n"))
+		case strings.HasPrefix(a, "api --paginate repos/o/r/commits/") && strings.Contains(a, "/check-runs"):
+			if r.unreadable {
+				r.reads++
+				return errors.New("gh: Resource not accessible by integration (HTTP 403)")
+			}
+			answer := "1\tbuild\tcompleted\tsuccess"
+			if len(r.checks) > 0 {
+				answer = r.checks[min(r.reads, len(r.checks)-1)]
+			}
+			r.reads++
+			c.Stdout.Write([]byte(answer + "\n"))
+		case strings.HasPrefix(a, "api repos/o/r/commits/") && strings.Contains(a, "/status"):
+			st := r.status
+			if st == "" {
+				st = "pending\t0"
+			}
+			c.Stdout.Write([]byte(st + "\n"))
+		case strings.HasPrefix(a, "api repos/o/r/actions/runs/"):
+			c.Stdout.Write([]byte("99\n"))
 		case a == "api repos/o/r --jq if .allow_rebase_merge then \"rebase\" elif .allow_squash_merge then \"squash\" else \"merge\" end":
 			c.Stdout.Write([]byte("rebase\n"))
 		default:
@@ -136,6 +162,12 @@ func (r *rig) run(over ...string) error {
 			o.HeadingMode = v
 		case "VERSION_BUMP_COMMAND":
 			o.VersionBumpCommand = v
+		case "WAIT_FOR_CHECKS":
+			o.WaitForChecks = v
+		case "WAIT_MINUTES":
+			o.WaitMinutes = v
+		case "GITHUB_RUN_ID":
+			o.RunID = v
 		}
 	}
 	return Tag(context.Background(), o)

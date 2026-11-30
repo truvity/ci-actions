@@ -417,6 +417,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, getenv fu
 				Prefix: getenv("PREFIX"), Bot: getenv("BOT"), Repo: getenv("REPO"), Base: getenv("BASE"),
 				HeadingMode: getenv("HEADING_MODE"), Changelog: getenv("CHANGELOG"), WaitMinutes: getenv("WAIT_MINUTES"),
 				VersionBumpCommand: getenv("VERSION_BUMP_COMMAND"), PollSeconds: getenv("POLL_SECONDS"),
+				WaitForChecks: getenv("WAIT_FOR_CHECKS"), RunID: getenv("GITHUB_RUN_ID"),
 				Summary: getenv("GITHUB_STEP_SUMMARY"), Out: stdout, Err: stderr,
 			})
 		default:
