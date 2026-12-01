@@ -39,6 +39,8 @@ type rig struct {
 	reads      int
 	status     string
 	unreadable bool // the check-runs read fails, as with a token without checks:read
+	// siblings are the check suites of other runs of this workflow on the commit.
+	siblings []string
 }
 
 func git(t *testing.T, dir string, args ...string) string {
@@ -133,7 +135,9 @@ func (r *rig) exec(ctx context.Context, c runcmd.Cmd) error {
 			}
 			c.Stdout.Write([]byte(st + "\n"))
 		case strings.HasPrefix(a, "api repos/o/r/actions/runs/"):
-			c.Stdout.Write([]byte("99\n"))
+			c.Stdout.Write([]byte("99\t7\n"))
+		case strings.HasPrefix(a, "api --paginate repos/o/r/actions/workflows/7/runs?head_sha="):
+			c.Stdout.Write([]byte(strings.Join(append([]string{"99"}, r.siblings...), "\n") + "\n"))
 		case a == "api repos/o/r --jq if .allow_rebase_merge then \"rebase\" elif .allow_squash_merge then \"squash\" else \"merge\" end":
 			c.Stdout.Write([]byte("rebase\n"))
 		default:
