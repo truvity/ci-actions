@@ -53,6 +53,33 @@ func TestOwnRunIsNotWaitedFor(t *testing.T) {
 	}
 }
 
+// A heading PR's merge starts a second run of this workflow, queued behind
+// the first on the concurrency group: its check is pending until the first
+// run ends, so waiting for it is a deadlock (observability v0.118.1, 12-01).
+func TestRunQueuedBehindIsNotWaitedFor(t *testing.T) {
+	r := newRig(t, declared, "v1.2.0")
+	r.siblings = []string{"98"}
+	r.checks = []string{"98\ttag / tag-roster\tqueued\t\n1\tbuild\tcompleted\tsuccess"}
+	must(t, r.run("GITHUB_RUN_ID=12345", "WAIT_MINUTES=0"))
+	if !r.hasTag("v1.3.0") {
+		t.Fatalf("v1.3.0 not cut; the run waited for a run of its own workflow; log:\n%s", r.log.String())
+	}
+}
+
+// Another workflow's pending check is still waited for.
+func TestOtherWorkflowsCheckIsStillWaitedFor(t *testing.T) {
+	r := newRig(t, declared, "v1.2.0")
+	r.siblings = []string{"98"}
+	r.checks = []string{"55\tci / test\tin_progress\t"}
+	err := r.run("GITHUB_RUN_ID=12345", "WAIT_MINUTES=0")
+	if !errors.Is(err, ErrReported) {
+		t.Fatalf("err = %v, want ErrReported (another workflow's check is running)", err)
+	}
+	if r.hasTag("v1.3.0") {
+		t.Fatal("v1.3.0 was cut while another workflow's check was running")
+	}
+}
+
 func TestChecksStillRunningAtTheDeadline(t *testing.T) {
 	r := newRig(t, declared, "v1.2.0")
 	r.checks = []string{"1\tbuild\tqueued\t"}

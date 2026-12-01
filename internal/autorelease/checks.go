@@ -24,9 +24,11 @@ type checksState struct {
 }
 
 // readChecks reads the check runs and the commit statuses of target. Check
-// runs of ownSuite (this workflow run's check suite) are left out: the run
-// that is tagging cannot wait for itself.
-func (t *tagger) readChecks(target, ownSuite string) (checksState, error) {
+// runs of the suites in own (this workflow run's, and those of every other
+// run of the same workflow on the same commit) are left out: the run that is
+// tagging cannot wait for itself, nor for a run of its own workflow queued
+// behind it (a heading PR's merge starts one, on the same concurrency group).
+func (t *tagger) readChecks(target string, own map[string]bool) (checksState, error) {
 	var s checksState
 	o := t.o
 	runs, err := t.run("gh", "api", "--paginate", "repos/"+o.Repo+"/commits/"+target+"/check-runs",
@@ -36,7 +38,7 @@ func (t *tagger) readChecks(target, ownSuite string) (checksState, error) {
 	}
 	for _, l := range lines(runs) {
 		f := strings.Split(l, "\t")
-		if len(f) < 4 || (ownSuite != "" && f[0] == ownSuite) {
+		if len(f) < 4 || own[f[0]] {
 			continue
 		}
 		name, status, conclusion := f[1], f[2], f[3]
@@ -86,13 +88,33 @@ func (t *tagger) waitForChecks(target, next string) error {
 		t.summary(fmt.Sprintf("checks on %s unreadable with this token — tagged without waiting", target))
 		return nil
 	}
-	ownSuite := ""
+	own := map[string]bool{}
 	if id := strings.TrimSpace(o.RunID); id != "" {
-		out, err := t.run("gh", "api", "repos/"+o.Repo+"/actions/runs/"+id, "--jq", ".check_suite_id")
+		out, err := t.run("gh", "api", "repos/"+o.Repo+"/actions/runs/"+id,
+			"--jq", `[(.check_suite_id | tostring), (.workflow_id | tostring)] | @tsv`)
 		if err != nil {
 			return degrade(err)
 		}
-		ownSuite = strings.TrimSpace(out)
+		f := strings.Split(strings.TrimSpace(out), "\t")
+		if f[0] != "" {
+			own[f[0]] = true
+		}
+		// Every other run of this workflow on the commit: a heading PR's
+		// merge starts a second run, queued behind this one on the
+		// concurrency group, and its check would otherwise be waited for
+		// by the run that has to finish first.
+		if len(f) == 2 && f[1] != "" {
+			sib, err := t.run("gh", "api", "--paginate", "repos/"+o.Repo+"/actions/workflows/"+f[1]+"/runs?head_sha="+target+"&per_page=100",
+				"--jq", `.workflow_runs[].check_suite_id | tostring`)
+			if err != nil {
+				fmt.Fprintf(o.Out, "::warning::could not list the runs of this workflow on %s (%v): runs queued behind this one are waited for\n", target, err)
+			}
+			for _, l := range lines(sib) {
+				if l = strings.TrimSpace(l); l != "" {
+					own[l] = true
+				}
+			}
+		}
 	}
 	wait, err := strconv.Atoi(strings.TrimSpace(o.WaitMinutes))
 	if err != nil {
@@ -110,7 +132,7 @@ func (t *tagger) waitForChecks(target, next string) error {
 	}
 	deadline := o.Now().Add(time.Duration(wait) * time.Minute)
 	for {
-		s, err := t.readChecks(target, ownSuite)
+		s, err := t.readChecks(target, own)
 		if err != nil {
 			var u unreadable
 			if errors.As(err, &u) {
