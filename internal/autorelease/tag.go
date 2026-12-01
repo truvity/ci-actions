@@ -535,6 +535,11 @@ func (t *tagger) headingPR(next, latest, edit, bump, target string) (string, err
 	if ancestor != nil || shown != nil || !hasHeading(content, next) {
 		return "", t.fail("the merge commit %s of #%s is not on %s with the %s heading — no tag cut", target, n, o.Base, next)
 	}
-	_, _ = t.run("git", "push", "-q", "origin", "--delete", branch)
+	// The merge usually deleted the branch already (the repository's
+	// delete-branch-on-merge); delete it only when it is still there, so the
+	// log carries no "remote ref does not exist" error.
+	if _, err := t.run("git", "ls-remote", "--exit-code", "--heads", "origin", branch); err == nil {
+		_, _ = t.run("git", "push", "-q", "origin", "--delete", branch)
+	}
 	return target, nil
 }
