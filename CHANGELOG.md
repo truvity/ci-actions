@@ -4,6 +4,13 @@ Every release of truvity/ci-actions, newest first. Pin the commit of a
 tag (`git rev-parse vX.Y.Z^{commit}`), never the tag object and never
 an untagged commit; `tagged-pins` refuses anything else.
 
+## v4.2.3
+
+### Fixed
+
+- **`setup-devbox` calls the current `setup-cache`.** It pinned `setup-cache` at v3.6.0, so v4.2.2's nested-module Go detection (and the pull-through download of GitHub releases from v3.13.0) never ran for a caller that goes through `setup-devbox`: truvity/nexus's own run still said `languages [nix] (detected)` on ci-workflows v7.2.3 (found by d2d, 2026-12-01). The pin is now v4.2.2. `token-exchange`'s two internal pins (v3.7.0 in `setup-devbox`, v3.10.1 in `chart-auth`) are left: that action has not changed since. A commit cannot pin its own release, so internal pins always lag by one release; the lag cost v3.0.1 and v3.6.1 the same way.
+- **A check for that lag: `hack/internal-pins.sh`** (`just internal-pins`, in `just check` and in `self-check`). For every `action.yaml` pin of another action of this repository it compares the pinned commit with the newest release, and fails when the target action's files differ: the pin is behind a released change. A release that did not touch the target needs no bump; workflows under `.github/` are not checked (they pin their own releases on purpose). **Upgrade:** none.
+
 ## v4.2.2
 
 ### Changed

@@ -594,7 +594,7 @@ runs:
     # by "Resolve the cache endpoints" above, and a RUNNER can decide it (see
     # there). The bucket and its region go on to setup-cache as resolved.
     - name: Wire the fleet caches
-      uses: truvity/ci-actions/setup-cache@bb86ff66cdcbd086a1f7bfdc4bce840d3321b409 # v3.6.0
+      uses: truvity/ci-actions/setup-cache@5715987ca57b0a76e4d63b1c255df9fd71c70f0a # v4.2.2
       with:
         bucket: ${{ steps.endpoints.outputs.go-cache-bucket }}
         region: ${{ steps.endpoints.outputs.go-cache-region }}
