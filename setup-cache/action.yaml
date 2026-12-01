@@ -85,7 +85,13 @@ runs:
         if [ -z "$langs" ]; then
           # Read the tree. A marker is a file the build system cannot work
           # without, so its presence is not a guess.
-          [ -f go.mod ]                                   && langs="$langs go"
+          # Go: a go.mod or go.work at the root, or a module nested up to two
+          # directories down (a repository of several modules has no root go.mod:
+          # truvity/nexus keeps aws, cloudflare, github, org and vault apart).
+          # Vendored trees, fixtures and node_modules do not count.
+          if [ -f go.mod ] || [ -f go.work ] || [ -n "$(find . -maxdepth 3 \( -name .git -o -name node_modules -o -name vendor -o -name testdata \) -prune -o -name go.mod -type f -print -quit)" ]; then
+            langs="$langs go"
+          fi
           { [ -f devbox.json ] || [ -f flake.nix ]; }      && langs="$langs nix"
           { [ -f yarn.lock ] || [ -f package-lock.json ]; } && langs="$langs yarn"
           [ -d .moon ]                                    && langs="$langs moon"
