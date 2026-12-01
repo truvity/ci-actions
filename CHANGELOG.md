@@ -6,6 +6,10 @@ an untagged commit; `tagged-pins` refuses anything else.
 
 ## v4.2.2
 
+### Changed
+
+- **`company-validation`: `poll-interval-seconds` defaults to 5 (was 15).** Every company gitops check waited up to 15 s after the platform run had ended before it read the result (2026-12-01, measured by d2d). The action is deprecated but still runs the company delivery gates. A caller that passes the input is unchanged.
+
 ### Fixed
 
 - **`setup-cache` detects Go in a repository of nested modules.** Detection looked for `go.mod` at the repository root only, so a repository with several modules and no root `go.mod` (truvity/nexus: `aws`, `cloudflare`, `github`, `org`, `vault`) was detected as `nix` alone: "Fetch this release's go-cache-plugin" and "Wire the Go build cache" were skipped, and every build, vet and test job compiled the Pulumi SDKs cold, with about 195 `go: downloading` lines and a median of 338 s per pull request (2026-12-01, measured by d2d). It now also counts a `go.work` at the root and a `go.mod` up to two directories down, leaving out `vendor`, `node_modules`, `testdata` and `.git`. `languages` still overrides detection. **Upgrade:** none; a repository that was detected without Go now gets the Go build cache when a cache bucket is configured.
