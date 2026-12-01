@@ -4,6 +4,12 @@ Every release of truvity/ci-actions, newest first. Pin the commit of a
 tag (`git rev-parse vX.Y.Z^{commit}`), never the tag object and never
 an untagged commit; `tagged-pins` refuses anything else.
 
+## v4.2.4
+
+### Fixed
+
+- **A merged heading pull request releases on its own merge.** The `gate` released at once only for a merged `chore: release vX.Y.Z`, a `fix:` or a `security`-labelled PR. The heading PR that the bot opens ("docs(changelog): heading for the vX.Y.Z release") was none of those, so when a person merged it after the run that opened it had given up (the run waits `changelog-wait-minutes`; a repository that needs an approval takes longer), the push run's gate skipped it and no tag was cut until the Monday run or a manual dispatch (truvity/secrets `v0.57.3`, 2026-12-01: the merge at 22:49 UTC tagged nothing, a dispatch at 23:14 did). The gate now also releases on a merged `docs(changelog): heading for the vX.Y.Z release` with a full version; the tag step then finds the declared heading and cuts exactly it, and a run queued behind the opening run sees nothing left to release. A Renovate-authored PR with that title still batches. **Upgrade:** none; it reaches a repository with the ci-workflows release that carries it.
+
 ## v4.2.3
 
 ### Fixed

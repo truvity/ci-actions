@@ -28,9 +28,13 @@ var ErrReported = errors.New("auto-release: failed")
 var (
 	conv = regexp.MustCompile(`^[A-Za-z]+(\([^)]*\))?!?: `)
 	fix  = regexp.MustCompile(`^fix(\([^)]*\))?!?: `)
-	// rel is a release PR: a person names the version in the CHANGELOG
-	// heading ("chore: release v1.3.0"), and the tag step cuts exactly it.
-	rel  = regexp.MustCompile(`^chore(\([^)]*\))?: release v[0-9]+\.[0-9]+\.[0-9]+$`)
+	// rel is a release PR: the CHANGELOG heading of the version is in it
+	// ("chore: release v1.3.0", or the heading pull request the bot opens or a
+	// person prepares: "docs(changelog): heading for the v1.3.1 release"), and
+	// the tag step cuts exactly that version. A heading PR that a person merges
+	// after the run that opened it has given up (a repository that needs an
+	// approval) must release on its own merge, not wait for Monday.
+	rel  = regexp.MustCompile(`^(chore(\([^)]*\))?: release v[0-9]+\.[0-9]+\.[0-9]+|docs\(changelog\): heading for the v[0-9]+\.[0-9]+\.[0-9]+ release)$`)
 	reno = regexp.MustCompile(`(?i)renovate`)
 )
 
