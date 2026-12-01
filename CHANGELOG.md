@@ -4,6 +4,13 @@ Every release of truvity/ci-actions, newest first. Pin the commit of a
 tag (`git rev-parse vX.Y.Z^{commit}`), never the tag object and never
 an untagged commit; `tagged-pins` refuses anything else.
 
+## v4.2.1
+
+### Fixed
+
+- **The `auto-release` check wait no longer waits for its own workflow's other runs.** A heading pull request's merge starts a second run of the caller workflow, queued behind the first on the concurrency group; the first run's wait saw that queued run's check as pending and gave up at the deadline with no tag (observability `v0.118.1`, 2026-12-01). The wait now leaves out the check suites of every run of the same workflow on the commit, not only its own run's. Another workflow's pending check is still waited for. **Upgrade:** none.
+- **No "remote ref does not exist" error after a heading PR merged.** The branch is deleted only when the merge left it there.
+
 ## v4.2.0
 
 ### Changed
