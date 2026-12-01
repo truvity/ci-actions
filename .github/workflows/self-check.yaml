@@ -126,6 +126,9 @@ jobs:
           args: check
 
       # The thin wrapper that finds the binary, with the binary stubbed.
+      - name: internal pins (a composite action's pin of another action is not behind a released change of it)
+        run: ./hack/internal-pins.sh
+
       - name: wrapper cases (tagged-pins, public-runners, fleet-discover, devbox-parity, caller-parity, ssm-secrets, cluster, policy-conformance, setup-devbox)
         run: ./hack/tagged-pins-wrapper-cases.sh
 

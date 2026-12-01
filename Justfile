@@ -117,6 +117,10 @@ pins:
     
     echo "tagged-pins: ${seen} of 2 libraries had pins in this checkout, all naming releases"
 
+# An internal pin must not be behind a released change of its target.
+internal-pins:
+    ./hack/internal-pins.sh
+
 # Verify public runners are used
 runners:
     #!/usr/bin/env bash
@@ -168,5 +172,5 @@ leak-canary:
     @./hack/leak-canary.sh
 
 # Run all checks (the merge gate)
-check: lint kit cache-env setup-cache gocacheprog-runner s3-cache releases-mirror go-test pins-wrapper token-exchange no-escalation pins runners conformance leak-canary
+check: lint kit cache-env setup-cache gocacheprog-runner s3-cache releases-mirror go-test pins-wrapper token-exchange no-escalation pins internal-pins runners conformance leak-canary
     @echo "✓ All checks passed"
