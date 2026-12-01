@@ -64,7 +64,7 @@ inputs:
   poll-interval-seconds:
     description: How often to read the dispatched run while it is not complete.
     required: false
-    default: "15"
+    default: "5"
   api-url:
     description: The REST API base. Override only for a test double.
     required: false
