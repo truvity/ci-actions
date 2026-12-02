@@ -3,7 +3,7 @@
 # with it (preflight | aws-config | detect-baked | strip-tools | mirror-flakes | install-devbox
 # | materialize | proto | expose-token | go-private | codeartifact |
 # resolve-endpoints | moon-remote-mtls | gradle-cache | guard-goproxy |
-# guard-aws). The logic lives in
+# guard-aws | guard-toolchain). The logic lives in
 # cmd/ci-actions (internal/setupdevbox); which binary is chosen is
 # lib/ci-actions-bin.sh's job, shared by every wrapper.
 set -euo pipefail

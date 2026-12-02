@@ -631,3 +631,14 @@ runs:
         ACTION_REF: ${{ github.action_ref }}
         DEVBOX_CONFIG: ${{ inputs.devbox-config }}
       run: bash "$ACTION_PATH/run.sh" guard-aws
+    # A Go module that asks for a newer Go than the devbox environment provides
+    # makes the go command download that toolchain in every job and rebuild the
+    # standard library with it. Warn once, naming the modules and the version.
+    - name: Warn when a go.mod asks for a newer Go than devbox provides
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        ACTION_REPOSITORY: ${{ github.action_repository }}
+        ACTION_REF: ${{ github.action_ref }}
+        DEVBOX_CONFIG: ${{ inputs.devbox-config }}
+      run: bash "$ACTION_PATH/run.sh" guard-toolchain

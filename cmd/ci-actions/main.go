@@ -64,7 +64,7 @@ Commands:
                        still a verbatim copy of the policy repository's, at its pinned tag)
   setup-devbox <step>  the setup-devbox action's steps: preflight, aws-config, detect-baked, strip-tools, mirror-flakes,
                        install-devbox, materialize, proto, expose-token, go-private, codeartifact,
-                       resolve-endpoints, moon-remote-mtls, gradle-cache, guard-goproxy, guard-aws (env: see
+                       resolve-endpoints, moon-remote-mtls, gradle-cache, guard-goproxy, guard-aws, guard-toolchain (env: see
                        setup-devbox/action.yaml)
   recipe               run one task-runner recipe in devbox and assert a clean tree (env: RECIPE, COMMAND, DEVBOX_CONFIG)
   stable-mtimes        give every tracked file a content-derived modification time so Go's test cache can hit
@@ -822,6 +822,8 @@ func setupDevbox(ctx context.Context, args []string, stdout, stderr io.Writer, g
 		err = setupdevbox.GuardGoproxy(e)
 	case "guard-aws":
 		err = setupdevbox.GuardAWS(e)
+	case "guard-toolchain":
+		err = setupdevbox.GuardToolchain(ctx, e)
 	default:
 		fmt.Fprintf(stderr, "ci-actions: unknown setup-devbox step %q\n\n%s", args[0], usage)
 		return 2

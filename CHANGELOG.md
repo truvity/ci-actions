@@ -4,6 +4,12 @@ Every release of truvity/ci-actions, newest first. Pin the commit of a
 tag (`git rev-parse vX.Y.Z^{commit}`), never the tag object and never
 an untagged commit; `tagged-pins` refuses anything else.
 
+## v4.3.0
+
+### Added
+
+- **`setup-devbox` warns when a go.mod asks for a newer Go than the devbox environment provides** (new step `guard-toolchain`, "Warn when a go.mod asks for a newer Go than devbox provides"). It lists the `go.mod` files at the root and up to two directories down (not `vendor`, `node_modules`, `testdata`, `.git`), takes each one's `toolchain` line or else its `go` directive, reads the Go that `devbox run -- go env GOVERSION` gives, and warns once, naming the modules and the version to pin: with the default `GOTOOLCHAIN=auto` the go command otherwise downloads that toolchain in every job and rebuilds the standard library with it (truvity/nexus: `org/go.mod` said go1.27.4 while `ci/devbox.json` pinned go1.27.1; kernel's company validation did the same; found by d2d, 2026-12-01). It only warns: a repository with no module, with modules the devbox Go covers, or whose devbox has no `go` says nothing, and a Go version it cannot read is a notice. **Upgrade:** none.
+
 ## v4.2.4
 
 ### Fixed
