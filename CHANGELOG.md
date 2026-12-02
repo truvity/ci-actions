@@ -4,6 +4,10 @@ Every release of truvity/ci-actions, newest first. Pin the commit of a
 tag (`git rev-parse vX.Y.Z^{commit}`), never the tag object and never
 an untagged commit; `tagged-pins` refuses anything else.
 
+## v4.2.5
+
+- Dependency updates.
+
 ## v4.3.0
 
 ### Added
