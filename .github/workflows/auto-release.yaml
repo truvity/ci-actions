@@ -73,7 +73,7 @@ jobs:
           REPO: ${{ github.repository }}
         run: echo "name=${REPO#*/}" >> "$GITHUB_OUTPUT"
 
-      - uses: truvity/ci-actions/token-exchange@05e7090468307167ec79951a5c662f3ff76d8701 # v4.2.0
+      - uses: truvity/ci-actions/token-exchange@bc91660af4894ab7a5d7ee226e6f88759211f98d # v4.2.4
         id: token
         with:
           issuer: ${{ vars.ACCESS_ROSTER_ISSUER }}
@@ -84,7 +84,7 @@ jobs:
       - name: Release security, fix and release-PR pushes
         id: gate
         if: github.event_name == 'push'
-        uses: truvity/ci-actions/auto-release@05e7090468307167ec79951a5c662f3ff76d8701 # v4.2.0
+        uses: truvity/ci-actions/auto-release@bc91660af4894ab7a5d7ee226e6f88759211f98d # v4.2.4
         with:
           step: gate
           token: ${{ steps.token.outputs.github-token }}
@@ -101,10 +101,14 @@ jobs:
 
       - name: Cut the declared version, or the next patch, if master moved
         if: steps.gate.outputs.skip != 'true'
-        uses: truvity/ci-actions/auto-release@05e7090468307167ec79951a5c662f3ff76d8701 # v4.2.0
+        uses: truvity/ci-actions/auto-release@bc91660af4894ab7a5d7ee226e6f88759211f98d # v4.2.4
         with:
           step: tag
           token: ${{ steps.token.outputs.github-token }}
           repository: ${{ github.repository }}
+          # This repository's tags are vX.Y.Z. Without the prefix the engine
+          # reads no version in them, so a declared minor (v4.3.0) was never
+          # recognised and it opened a patch heading PR instead (2026-12-03).
+          tag-prefix: v
           bot: truvity-ci-automation
           base: ${{ github.event.repository.default_branch }}
