@@ -158,6 +158,12 @@ jobs:
       - name: token-exchange cases
         run: ./hack/token-exchange-cases.sh
 
+      # publish-npm: the step body as written, against a stub npm. The
+      # refusals (self-hosted runner, no identity token, any npm token, an old
+      # npm) must all happen before npm is asked.
+      - name: publish-npm cases
+        run: ./hack/publish-npm-cases.sh
+
       # policy-conformance (internal/policyconformance), in the Go tests
       # above: against fixture repositories, one that meets every rule, then
       # one rule broken at a time. A conformance check that says PASS

@@ -4,6 +4,12 @@ Every release of truvity/ci-actions, newest first. Pin the commit of a
 tag (`git rev-parse vX.Y.Z^{commit}`), never the tag object and never
 an untagged commit; `tagged-pins` refuses anything else.
 
+## Unreleased
+
+### Added
+
+- **`publish-npm`: publish an npm package to npmjs.org by trusted publishing, with no npm token.** A composite action, so its steps run inside the caller's job and the workflow npm sees is the caller's own file (a reusable workflow would be registered by its caller too, and npm's check of that is not settled; dms's `publish-sdk.yaml` is the model, and the move of the `@truvity` packages off GitHub Packages starts from this). The job's identity token is exchanged by the npm CLI (11.5.1 or newer) for a short-lived publish token that npm grants only to the Trusted Publisher configured on the package. It refuses early what npm would refuse after the build: a runner that is not GitHub-hosted, a job without `id-token: write`, an `NPM_TOKEN`, `NPMJS_TOKEN` or any `NODE_AUTH_TOKEN` other than setup-node's placeholder, an npm older than 11.5.1, a version that is not semver. It writes `version` to the package (or publishes a `tarball` as packed), derives the dist-tag (a pre-release goes to `next`, the input `prerelease-dist-tag`, because npm refuses a pre-release without one; a stable version goes to `latest`) and runs `npm publish --access public --ignore-scripts`. Inputs: `version` (required), `directory`, `tarball`, `dist-tag`, `prerelease-dist-tag`, `access`, `ignore-scripts`, `registry`, `dry-run`. Build and test in the caller's steps before this one, without a publish credential. A green step is an accepted upload, not an installable version: npm scans every new version first (about 5 minutes, up to 15 or more). `hack/publish-npm-cases.sh` runs the step body against a stub npm (26 cases) in `just check` and `self-check`. **Upgrade:** none; nothing calls it yet.
+
 ## v4.3.1
 
 ### Fixed

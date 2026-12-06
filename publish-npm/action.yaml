@@ -1,0 +1,72 @@
+name: publish-npm
+description: >-
+  Publish an npm package to npmjs.org by trusted publishing: no npm token
+  exists anywhere. The job's GitHub identity token is exchanged by the npm CLI
+  (11.5.1 or newer) for a short-lived publish token, which npm grants only to
+  the Trusted Publisher configured on the package (repository, workflow file,
+  optional environment). The steps run inside the CALLER'S job, so the
+  workflow npm sees is the caller's own file; a reusable workflow would be
+  registered by its caller too, and npm's check of that is not settled. Refuses
+  early what npm would refuse late: a runner that is not GitHub-hosted, a job
+  without `id-token: write`, an npm token in the environment, an npm that is
+  too old, a version that is not semver. Sets the version (from the git tag the
+  caller resolves), picks the dist-tag (a pre-release goes to `next`, not
+  `latest`) and runs `npm publish`. Build and test in the caller's steps
+  BEFORE this one, without a publish credential. A green step is an accepted
+  upload, not an installable version: npm scans every new version for malware
+  first (typically about 5 minutes, up to 15 or more), and `npm view` answers
+  E404 meanwhile. Needs bash and npm on PATH (actions/setup-node).
+
+inputs:
+  version:
+    description: "Version to publish, X.Y.Z or X.Y.Z-pre.N; a leading `v` is dropped. With `directory` it is written to package.json first; with `tarball` it only decides the dist-tag."
+    required: true
+  directory:
+    description: Directory of the package (holds package.json), relative to the workspace.
+    required: false
+    default: "."
+  tarball:
+    description: A packed `.tgz` to publish instead of the directory's package (its own version is what is published; set it when it was packed).
+    required: false
+    default: ""
+  dist-tag:
+    description: The npm dist-tag. Empty derives it from the version.
+    required: false
+    default: ""
+  prerelease-dist-tag:
+    description: The dist-tag of a pre-release version when `dist-tag` is empty; npm refuses a pre-release without one, and a stable version gets `latest`.
+    required: false
+    default: next
+  access:
+    description: "`public` or `restricted`; a scoped package is restricted unless it says public."
+    required: false
+    default: public
+  ignore-scripts:
+    description: Pass `--ignore-scripts` to `npm publish`, so no lifecycle script runs with the publish credential in reach.
+    required: false
+    default: "true"
+  registry:
+    description: The registry. Trusted publishing exists only on npmjs.org.
+    required: false
+    default: https://registry.npmjs.org
+  dry-run:
+    description: Pass `--dry-run` (packs and checks, uploads nothing); the environment checks still run.
+    required: false
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        PN_VERSION: ${{ inputs.version }}
+        PN_DIRECTORY: ${{ inputs.directory }}
+        PN_TARBALL: ${{ inputs.tarball }}
+        PN_DIST_TAG: ${{ inputs.dist-tag }}
+        PN_PRERELEASE_DIST_TAG: ${{ inputs.prerelease-dist-tag }}
+        PN_ACCESS: ${{ inputs.access }}
+        PN_IGNORE_SCRIPTS: ${{ inputs.ignore-scripts }}
+        PN_REGISTRY: ${{ inputs.registry }}
+        PN_DRY_RUN: ${{ inputs.dry-run }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: bash "$ACTION_PATH/run.sh"
