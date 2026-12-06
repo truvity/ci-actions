@@ -138,12 +138,22 @@ func semver(tag, prefix string) (v [3]int, ok bool) {
 
 // declaredVersion is the version the CHANGELOG's FIRST `## ` heading names
 // ("## v1.3.0", or "## v1.3.0 — 2026-11-30"), when it carries the tag
-// prefix and is newer than latest; otherwise "". Only the first heading
-// counts: an Unreleased section on top means nothing is declared.
-func declaredVersion(text, prefix, latest string) string {
+// prefix and is above latest; otherwise "". Only the first heading counts:
+// an Unreleased section on top means nothing is declared, and a heading
+// that is not a plain X.Y.Z after the prefix (a pre-release, another
+// prefix) declares nothing either.
+//
+// A declaration is checked against latest and refused, never guessed at:
+//   - below latest is an error, except a lower patch of latest's own minor:
+//     a patch tag need not have a heading (C5's automatic patch), so the
+//     newest heading may sit under the newest patch tag;
+//   - above latest it must be the very next release: the next patch, the
+//     next minor (X.Y+1.0) or the next major (X+1.0.0). Anything further
+//     skips versions that were never cut.
+func declaredVersion(text, prefix, latest string) (string, error) {
 	cur, ok := semver(latest, prefix)
 	if !ok {
-		return ""
+		return "", nil
 	}
 	for _, l := range lines(text) {
 		if !strings.HasPrefix(l, "## ") {
@@ -151,30 +161,40 @@ func declaredVersion(text, prefix, latest string) string {
 		}
 		f := strings.Fields(l)
 		if len(f) < 2 {
-			return ""
+			return "", nil
 		}
 		v, ok := semver(f[1], prefix)
 		if !ok {
-			return ""
+			return "", nil
 		}
-		for i := range v {
-			if v[i] != cur[i] {
-				if v[i] > cur[i] {
-					return f[1]
-				}
-				return ""
+		switch {
+		case v == cur:
+			return "", nil
+		case v[0] == cur[0] && v[1] == cur[1] && v[2] < cur[2]:
+			return "", nil
+		case v[0] < cur[0] || (v[0] == cur[0] && v[1] < cur[1]):
+			return "", fmt.Errorf("the first version heading is %s, below the newest tag %s: a heading under an older release cannot be released, and the bot will not guess which of the two is wrong", f[1], latest)
+		}
+		steps := [3][3]int{{cur[0], cur[1], cur[2] + 1}, {cur[0], cur[1] + 1, 0}, {cur[0] + 1, 0, 0}}
+		var next [3]string
+		for i, n := range steps {
+			if v == n {
+				return f[1], nil
 			}
+			next[i] = fmt.Sprintf("%s%d.%d.%d", prefix, n[0], n[1], n[2])
 		}
-		return ""
+		return "", fmt.Errorf("the first version heading is %s, which skips versions after the newest tag %s: the next release is %s, %s or %s", f[1], latest, next[0], next[1], next[2])
 	}
-	return ""
+	return "", nil
 }
 
 // Tag cuts the next patch tag when the default branch moved past the newest
 // one, behind a CHANGELOG heading pull request when the release needs one.
 // When the CHANGELOG's first heading declares a newer version, Tag cuts that
 // version instead (declaredVersion).
-// A reported failure is ErrReported; a failed command wraps its own error.
+// A declaration that is below the newest tag or skips versions is refused,
+// not cut. A reported failure is ErrReported; a failed command wraps its own
+// error.
 func Tag(ctx context.Context, o TagOptions) error {
 	if o.Exec == nil {
 		o.Exec = runcmd.OS
@@ -265,7 +285,11 @@ func Tag(ctx context.Context, o TagOptions) error {
 	// it). That version is cut as it stands, so a minor or a major is the
 	// bot's to tag too. "never" keeps the old behaviour exactly.
 	if mode != "never" && exists {
-		if d := declaredVersion(text, o.Prefix, latest); d != "" {
+		d, derr := declaredVersion(text, o.Prefix, latest)
+		if derr != nil {
+			return t.fail("%s: %v — no tag cut", cl, derr)
+		}
+		if d != "" {
 			next, declaredBy = d, cl
 			t.summary(fmt.Sprintf("%s declares %s, newer than %s — cutting it", cl, d, latest))
 		}

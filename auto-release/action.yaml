@@ -3,10 +3,12 @@ description: >-
   The steps of the shared auto-release workflow. `gate` decides whether a push
   to the default branch releases now (a security-labelled merge, or a
   hand-written fix) or waits for the weekly batch, and sets `skip=true` when it
-  waits. `tag` cuts the next patch tag when the default branch moved past the
-  newest one, behind a pull request that writes the CHANGELOG heading (and runs
-  the caller's version-bump-command) when the release needs one. The rules are
-  the `ci-actions` binary's `auto-release` command; this action is a thin
+  waits. `tag` cuts the version the CHANGELOG's first heading declares when it
+  is the next release after the newest tag (a skipped version, or a heading
+  below the newest tag, fails the step), else the next patch tag, when the
+  default branch moved past the newest one, behind a pull request that writes
+  the CHANGELOG heading (and runs the caller's version-bump-command) when the
+  release needs one. The rules are the `ci-actions` binary's `auto-release` command; this action is a thin
   wrapper that finds that binary (release archive of the pinned tag, or built
   with Go) and runs it. Needs bash, git and gh, plus curl and tar or Go; `tag`
   needs devbox on PATH when version-bump-command is set.

@@ -583,7 +583,8 @@ func TestDeclaredVersionShapes(t *testing.T) {
 		{"a dated declared heading is cut", "# Changelog\n\n## v2.0.0 — 2026-11-30\n\n- Breaking.\n\n## v1.2.0\n\n- First.", []string{"v1.2.0"}, nil, "v2.0.0", "v1.2.1"},
 		{"a declared patch is cut as it stands", "# Changelog\n\n## v1.2.1\n\n- Fix.\n\n## v1.2.0\n\n- First.", []string{"v1.2.0"}, nil, "v1.2.1", ""},
 		{"Unreleased on top declares nothing", unrel, []string{"v1.2.0"}, nil, "v1.2.1", "v1.3.0"},
-		{"an older first heading declares nothing", "# Changelog\n\n## v1.1.0\n\n- Old.", []string{"v1.2.0"}, nil, "v1.2.1", "v1.1.0"},
+		{"the newest tag's own heading declares nothing", "# Changelog\n\n## v1.2.0\n\n- First.", []string{"v1.2.0"}, nil, "v1.2.1", ""},
+		{"a headingless newer patch tag declares nothing", "# Changelog\n\n## v1.2.0\n\n- First.", []string{"v1.2.0", "v1.2.3"}, nil, "v1.2.4", ""},
 		{"never keeps the old behaviour exactly", "# Changelog\n\n## v1.3.0\n\n- A feature.\n\n## v1.2.0\n\n- First.", []string{"v1.2.0"}, []string{"HEADING_MODE=never"}, "v1.2.1", "v1.3.0"},
 		{"a pre-release heading declares nothing", "# Changelog\n\n## v1.3.0-rc.1\n\n- Candidate.\n\n## v1.2.0\n\n- First.", []string{"v1.2.0"}, nil, "v1.2.1", "v1.3.0-rc.1"},
 	} {
@@ -601,19 +602,119 @@ func TestDeclaredVersionShapes(t *testing.T) {
 }
 
 func TestDeclaredVersionParsing(t *testing.T) {
-	for _, tc := range []struct{ text, prefix, latest, want string }{
-		{"## v1.3.0", "v", "v1.2.9", "v1.3.0"},
-		{"## v1.2.10", "v", "v1.2.9", "v1.2.10"},
-		{"## v1.2.9", "v", "v1.2.9", ""},
-		{"## v1.2.8", "v", "v1.2.9", ""},
-		{"## Unreleased\n\n## v9.0.0", "v", "v1.2.9", ""},
-		{"## sdk-go/v1.3.0", "sdk-go/v", "sdk-go/v1.2.0", "sdk-go/v1.3.0"},
-		{"## v1.3.0", "sdk-go/v", "sdk-go/v1.2.0", ""},
-		{"# Changelog\n\nno headings", "v", "v1.2.0", ""},
-		{"## v1.3.0", "v", "v1.2.0-rc.1", ""},
+	for _, tc := range []struct {
+		text, prefix, latest, want string
+		wantErr                    string // a substring of the refusal; "" means none
+	}{
+		{"## v1.3.0", "v", "v1.2.9", "v1.3.0", ""},
+		{"## v1.2.10", "v", "v1.2.9", "v1.2.10", ""},
+		{"## v1.2.9", "v", "v1.2.9", "", ""},
+		{"## v1.2.8", "v", "v1.2.9", "", ""}, // a lower patch of the same minor: C5's headingless patch
+		{"## v1.1.0", "v", "v1.2.9", "", "below the newest tag v1.2.9"},
+		{"## v0.37.1", "v", "v1.0.0", "", "below the newest tag v1.0.0"},
+		{"## Unreleased\n\n## v9.0.0", "v", "v1.2.9", "", ""},
+		{"## sdk-go/v1.3.0", "sdk-go/v", "sdk-go/v1.2.0", "sdk-go/v1.3.0", ""},
+		{"## v1.3.0", "sdk-go/v", "sdk-go/v1.2.0", "", ""},
+		{"# Changelog\n\nno headings", "v", "v1.2.0", "", ""},
+		{"## v1.3.0", "v", "v1.2.0-rc.1", "", ""},
+		{"## v1.3.0-rc.1", "v", "v1.2.0", "", ""},
+		{"## v1.3.0 — 2026-12-06", "v", "v1.2.0", "v1.3.0", ""},
+		// the next release, whichever of the three it is
+		{"## v1.2.1", "v", "v1.2.0", "v1.2.1", ""},
+		{"## v1.3.0", "v", "v1.2.9", "v1.3.0", ""},
+		{"## v2.0.0", "v", "v1.2.9", "v2.0.0", ""},
+		{"## v0.38.0", "v", "v0.37.1", "v0.38.0", ""}, // the github-structure case
+		// a jump that skips versions
+		{"## v1.2.3", "v", "v1.2.0", "", "skips versions after the newest tag v1.2.0: the next release is v1.2.1, v1.3.0 or v2.0.0"},
+		{"## v1.4.0", "v", "v1.2.9", "", "skips versions"},
+		{"## v1.3.1", "v", "v1.2.9", "", "skips versions"}, // v1.3.0 was never cut
+		{"## v3.0.0", "v", "v1.2.9", "", "skips versions"},
+		{"## v2.1.0", "v", "v1.2.9", "", "skips versions"}, // v2.0.0 was never cut
+		{"## v0.39.0", "v", "v0.37.1", "", "skips versions"},
 	} {
-		if got := declaredVersion(tc.text, tc.prefix, tc.latest); got != tc.want {
+		got, err := declaredVersion(tc.text, tc.prefix, tc.latest)
+		if tc.wantErr == "" && err != nil || tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)) {
+			t.Errorf("declaredVersion(%q, %q, %q) error = %v, want one containing %q", tc.text, tc.prefix, tc.latest, err, tc.wantErr)
+		}
+		if got != tc.want {
 			t.Errorf("declaredVersion(%q, %q, %q) = %q, want %q", tc.text, tc.prefix, tc.latest, got, tc.want)
 		}
+	}
+}
+
+// A declaration the bot cannot place after the newest tag is refused before
+// anything is written: no heading PR, no tag, and an error the run shows.
+func TestDeclaredVersionRefused(t *testing.T) {
+	for _, tc := range []struct {
+		name, changelog string
+		tags            []string
+		over            []string
+		msg             string
+	}{
+		{"lower than the newest tag", "# Changelog\n\n## v1.1.0\n\n- Old.\n\n## v1.0.0\n\n- First.", []string{"v1.2.0"}, nil, "::error::CHANGELOG.md: the first version heading is v1.1.0, below the newest tag v1.2.0"},
+		{"a minor skipped", "# Changelog\n\n## v1.4.0\n\n- A feature.\n\n## v1.2.0\n\n- First.", []string{"v1.2.0"}, nil, "::error::CHANGELOG.md: the first version heading is v1.4.0, which skips versions after the newest tag v1.2.0: the next release is v1.2.1, v1.3.0 or v2.0.0 — no tag cut"},
+		{"a major skipped", "# Changelog\n\n## v3.0.0\n\n- Breaking.\n\n## v1.2.0\n\n- First.", []string{"v1.2.0"}, nil, "skips versions"},
+		{"a patch skipped", "# Changelog\n\n## v1.2.5\n\n- Fix.\n\n## v1.2.0\n\n- First.", []string{"v1.2.0"}, nil, "skips versions"},
+		{"a minor with a patch, the minor never cut", "# Changelog\n\n## v1.3.1\n\n- Fix.\n\n## v1.2.0\n\n- First.", []string{"v1.2.0"}, nil, "skips versions"},
+		{"always mode refuses as well", "# Changelog\n\n## v1.4.0\n\n- A feature.\n\n## v1.2.0\n\n- First.", []string{"v1.2.0"}, []string{"HEADING_MODE=always"}, "skips versions"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newRig(t, tc.changelog, tc.tags...)
+			err := r.run(tc.over...)
+			if !errors.Is(err, ErrReported) {
+				t.Fatalf("err = %v, want a reported failure; log:\n%s", err, r.log.String())
+			}
+			if !strings.Contains(r.log.String(), tc.msg) {
+				t.Errorf("log %q lacks %q", r.log.String(), tc.msg)
+			}
+			if r.prs() != 0 || len(r.calls) != 0 {
+				t.Errorf("a refused declaration must touch nothing on GitHub: %v", r.calls)
+			}
+			for _, tg := range []string{"v1.2.1", "v1.3.0", "v1.4.0", "v2.0.0", "v3.0.0", "v1.2.5", "v1.1.0"} {
+				if r.hasTag(tg) {
+					t.Errorf("%s was cut", tg)
+				}
+			}
+		})
+	}
+}
+
+// "never" opts out of reading the CHANGELOG at all: a declaration that would
+// be refused is left alone, as before.
+func TestDeclaredVersionRefusalNeverMode(t *testing.T) {
+	r := newRig(t, "# Changelog\n\n## v1.4.0\n\n- A feature.\n\n## v1.2.0\n\n- First.", "v1.2.0")
+	must(t, r.run("HEADING_MODE=never"))
+	if !r.hasTag("v1.2.1") || r.hasTag("v1.4.0") {
+		t.Error("never keeps the old behaviour: the next patch")
+	}
+}
+
+// The incident this guards: the newest tag was v0.37.1 and a merged heading
+// PR had declared v0.38.0. The release is v0.38.0 itself, on master's tip,
+// and no heading PR for v0.37.2 is opened above it.
+func TestDeclaredMinorOverNewestPatch(t *testing.T) {
+	const cl = "# Changelog\n\n## v0.38.0\n\n- A feature.\n\n## v0.37.1\n\n- A fix.\n\n## v0.37.0\n\n- First."
+	r := newRig(t, cl, "v0.37.0", "v0.37.1")
+	must(t, r.run())
+	if !r.hasTag("v0.38.0") || !r.onMaster("v0.38.0") {
+		t.Fatalf("v0.38.0 must be cut on master's tip; log:\n%s", r.log.String())
+	}
+	if r.hasTag("v0.37.2") {
+		t.Error("a patch was cut over the declared minor")
+	}
+	if r.prs() != 0 {
+		t.Errorf("no heading PR for v0.37.2, or any version: the heading is there (%v)", r.calls)
+	}
+}
+
+// A declared minor waits behind a person's open heading PR exactly as before
+// the declaration was read: the heading is not on master yet when that PR is
+// open, so the stand-aside stays the way a release in preparation is guarded.
+func TestDeclaredVersionStillStandsAsideForAPersonsPR(t *testing.T) {
+	r := newRig(t, "# Changelog\n\n## v1.3.0\n\n- A feature.\n\n## v1.2.0\n\n- First.", "v1.2.0")
+	r.human = true
+	must(t, r.run())
+	if r.hasTag("v1.3.0") || r.hasTag("v1.2.1") || r.prs() != 0 {
+		t.Errorf("the run must stand aside while the person's PR is open: %v", r.calls)
 	}
 }
