@@ -4,6 +4,12 @@ Every release of truvity/ci-actions, newest first. Pin the commit of a
 tag (`git rev-parse vX.Y.Z^{commit}`), never the tag object and never
 an untagged commit; `tagged-pins` refuses anything else.
 
+## v4.3.1
+
+### Fixed
+
+- **`auto-release` refuses a declared version it cannot place after the newest tag.** The `tag` step cuts the version the CHANGELOG's first heading declares when it is newer than the newest tag (v4.1.0), but it took any newer heading as it stands: `## v1.4.0` over the tag `v1.2.0` would have tagged a release that skipped `v1.3.0`, immutably for a Go module. It now accepts exactly the next release (the next patch, the next minor `X.Y+1.0`, the next major `X+1.0.0`) and otherwise fails with an error that names the heading, the newest tag and the three valid versions, before it opens a pull request or cuts a tag. A first heading below the newest tag fails the same way, except a lower patch of the newest tag's own minor: a patch tag needs no heading of its own, so the newest heading may sit under the newest patch tag. `## Unreleased` on top, a pre-release heading, another prefix and `changelog-heading: never` are unchanged. A repository still on a shared workflow older than ci-actions v4.1.0 does not read a declared heading at all and needs the workflow bump to have its declared minor cut (#145). **Upgrade:** none; a repository whose first CHANGELOG heading is neither the next release nor a lower patch of the newest tag now sees a red `tag` step until it fixes the heading.
+
 ## v4.3.0
 
 ### Added
