@@ -51,6 +51,10 @@ s3-cache:
 token-exchange:
     @./hack/token-exchange-cases.sh
 
+# publish-npm's step body, run as written against a stub npm: the refusals, the dist-tag, the publish command
+publish-npm:
+    @./hack/publish-npm-cases.sh
+
 # setup-cache's step bodies, run as written against a stubbed environment (needs yq)
 setup-cache:
     @./hack/setup-cases.sh
@@ -172,5 +176,5 @@ leak-canary:
     @./hack/leak-canary.sh
 
 # Run all checks (the merge gate)
-check: lint kit cache-env setup-cache gocacheprog-runner s3-cache releases-mirror go-test pins-wrapper token-exchange no-escalation pins internal-pins runners conformance leak-canary
+check: lint kit cache-env setup-cache gocacheprog-runner s3-cache releases-mirror go-test pins-wrapper token-exchange publish-npm no-escalation pins internal-pins runners conformance leak-canary
     @echo "✓ All checks passed"
